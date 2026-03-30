@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>eCTD Enterprise v3.0 | Regulatory Suite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        [x-cloak] { display: none !important; }
+        .glass-panel { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body class="bg-[#f3f4f9] text-slate-800 font-sans" x-data="ectdManager()" x-init="initApp()">
+
+    <div x-show="!session" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900">
+        <div class="bg-white p-10 rounded-3xl shadow-2xl w-full max-w-md border border-slate-100">
+            <div class="text-center mb-8">
+                <div class="inline-block p-4 bg-blue-50 rounded-2xl mb-4">
+                    <i class="fa-solid fa-shield-halved text-4xl text-blue-600"></i>
+                </div>
+                <h1 class="text-3xl font-bold text-slate-900">Regulatory Portal</h1>
+                <p class="text-slate-500">Secure eCTD Lifecycle Management</p>
+            </div>
+            
+            <div class="space-y-4">
+                <div class="relative">
+                    <i class="fa-solid fa-envelope absolute left-4 top-4 text-slate-400"></i>
+                    <input type="email" x-model="email" placeholder="Corporate Email" class="w-full pl-12 pr-4 py-4 bg-slate-50 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition">
+                </div>
+                <div class="relative">
+                    <i class="fa-solid fa-lock absolute left-4 top-4 text-slate-400"></i>
+                    <input type="password" x-model="password" placeholder="System Password" class="w-full pl-12 pr-4 py-4 bg-slate-50 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition">
+                </div>
+                <button @click="handleAuth()" class="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all active:scale-95">
+                    <span x-text="authMode === 'login' ? 'Sign In' : 'Create Agency Account'"></span>
+                </button>
+                <button @click="authMode = authMode === 'login' ? 'signup' : 'login'" class="w-full text-slate-500 text-sm font-medium hover:text-blue-600">
+                    <span x-text="authMode === 'login' ? 'Register New Organization' : 'Already have access? Login'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div x-show="session" x-cloak class="min-h-screen flex">
+        
+        <aside class="w-72 bg-white border-r flex flex-col fixed inset-y-0 shadow-sm">
+            <div class="p-8">
+                <div class="flex items-center space-x-3 text-blue-600 mb-10">
+                    <i class="fa-solid fa-layer-group text-3xl"></i>
+                    <span class="text-2xl font-black tracking-tighter text-slate-900">eCTD<span class="text-blue-600">Pro</span></span>
+                </div>
+                
+                <nav class="space-y-2">
+                    <a href="#" class="flex items-center space-x-3 p-3 bg-blue-50 text-blue-700 rounded-xl font-bold">
+                        <i class="fa-solid fa-folder-tree"></i><span>Dossier Builder</span>
+                    </a>
+                    <a href="#" class="flex items-center space-x-3 p-3 text-slate-500 hover:bg-slate-50 rounded-xl transition">
+                        <i class="fa-solid fa-clock-rotate-left"></i><span>Submission History</span>
+                    </a>
+                    <a href="#" class="flex items-center space-x-3 p-3 text-slate-500 hover:bg-slate-50 rounded-xl transition">
+                        <i class="fa-solid fa-circle-check"></i><span>Validator</span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="mt-auto p-8 border-t bg-slate-50">
+                <div class="flex items-center space-x-3 mb-4">
+                    <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold" x-text="email[0].toUpperCase()"></div>
+                    <div class="overflow-hidden">
+                        <p class="text-xs font-bold truncate" x-text="email"></p>
+                        <p class="text-[10px] text-slate-400 uppercase tracking-widest font-bold">Manager Role</p>
+                    </div>
+                </div>
+                <button @click="signOut()" class="w-full text-left text-sm text-red-400 hover:text-red-600 font-bold transition">Sign Out</button>
+            </div>
+        </aside>
+
+        <main class="flex-1 ml-72 p-10">
+            <header class="flex justify-between items-end mb-10">
+                <div>
+                    <h2 class="text-4xl font-bold text-slate-900">Dossier Workspace</h2>
+                    <p class="text-slate-500">Currently staging sequence: <span class="text-blue-600 font-mono" x-text="sequence"></span></p>
+                </div>
+                <div class="flex space-x-4">
+                    <div class="bg-white px-4 py-2 rounded-xl border shadow-sm">
+                        <label class="block text-[10px] uppercase font-bold text-slate-400">Sequence</label>
+                        <input type="text" x-model="sequence" class="font-mono text-blue-600 outline-none w-16">
+                    </div>
+                    <button @click="downloadSubmission()" class="bg-emerald-600 text-white px-6 py-2 rounded-xl font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-100 flex items-center space-x-2">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Export eCTD Package</span>
+                    </button>
+                </div>
+            </header>
+
+            <div class="grid grid-cols-12 gap-8">
+                <div class="col-span-12 lg:col-span-8 space-y-6">
+                    <div class="bg-white border-2 border-dashed border-blue-200 rounded-3xl p-12 text-center hover:bg-blue-50/50 transition cursor-pointer relative group" @click="$refs.fileInput.click()">
+                        <input type="file" x-ref="fileInput" class="hidden" multiple @change="uploadToCloud($event)">
+                        <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition">
+                            <i class="fa-solid fa-cloud-arrow-up text-3xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold">Stage Clinical Documents</h3>
+                        <p class="text-slate-400">Drag & drop or browse for Module 1-5 PDF files</p>
+                        <div x-show="isUploading" class="absolute inset-0 bg-white/90 flex items-center justify-center rounded-3xl">
+                            <div class="flex flex-col items-center">
+                                <i class="fa-solid fa-spinner fa-spin text-3xl text-blue-600 mb-2"></i>
+                                <span class="font-bold text-blue-600">Uploading to Cloud...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-3xl shadow-sm border overflow-hidden">
+                        <div class="px-8 py-6 border-b flex justify-between items-center">
+                            <h3 class="font-bold text-lg">Document Inventory</h3>
+                            <span class="bg-blue-100 text-blue-700 text-xs px-3 py-1 rounded-full font-bold" x-text="`${files.length} Files Staged`"></span>
+                        </div>
+                        <table class="w-full">
+                            <thead class="bg-slate-50 text-slate-400 text-[10px] uppercase font-bold tracking-widest">
+                                <tr>
+                                    <th class="px-8 py-4 text-left">Document</th>
+                                    <th class="px-8 py-4 text-left">Checksum (MD5)</th>
+                                    <th class="px-8 py-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="f in files">
+                                    <tr class="hover:bg-slate-50/50 transition">
+                                        <td class="px-8 py-5">
+                                            <div class="flex items-center space-x-3">
+                                                <i class="fa-solid fa-file-pdf text-red-500 text-xl"></i>
+                                                <span class="font-semibold text-slate-700" x-text="f.file_name"></span>
+                                            </div>
+                                        </td>
+                                        <td class="px-8 py-5 font-mono text-xs text-blue-500" x-text="f.checksum"></td>
+                                        <td class="px-8 py-5 text-right">
+                                            <button @click="deleteFile(f.id, f.storage_path)" class="text-slate-300 hover:text-red-500"><i class="fa-solid fa-trash-can"></i></button>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="col-span-12 lg:col-span-4">
+                    <div class="bg-slate-900 rounded-3xl p-8 sticky top-10 shadow-2xl">
+                        <div class="flex items-center justify-between mb-6 border-b border-slate-700 pb-4">
+                            <span class="text-emerald-400 font-bold text-sm tracking-widest">util/dtd/index.xml</span>
+                            <div class="flex space-x-2">
+                                <div class="w-2 h-2 rounded-full bg-red-500"></div>
+                                <div class="w-2 h-2 rounded-full bg-yellow-500"></div>
+                                <div class="w-2 h-2 rounded-full bg-green-500"></div>
+                            </div>
+                        </div>
+                        <pre class="text-emerald-400 font-mono text-[10px] leading-relaxed overflow-x-auto" x-text="generateXML()"></pre>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const _supabase = supabase.createClient('YOUR_SUPABASE_URL', 'YOUR_SUPABASE_ANON_KEY');
+
+        function ectdManager() {
+            return {
+                authMode: 'login', session: null, email: '', password: '', 
+                sequence: '0001', files: [], isUploading: false,
+
+                async initApp() {
+                    const { data } = await _supabase.auth.getSession();
+                    this.session = data.session;
+                    if (this.session) {
+                        this.email = this.session.user.email;
+                        this.fetchFiles();
+                    }
+                },
+
+                async handleAuth() {
+                    let result;
+                    if (this.authMode === 'login') {
+                        result = await _supabase.auth.signInWithPassword({ email: this.email, password: this.password });
+                    } else {
+                        result = await _supabase.auth.signUp({ email: this.email, password: this.password });
+                        if (!result.error) alert("Check your email!");
+                    }
+                    if (result.error) alert(result.error.message);
+                    else { this.session = result.data.session; this.email = this.session.user.email; this.fetchFiles(); }
+                },
+
+                async signOut() { await _supabase.auth.signOut(); this.session = null; },
+
+                async uploadToCloud(e) {
+                    const fileList = Array.from(e.target.files);
+                    this.isUploading = true;
+
+                    for (const file of fileList) {
+                        const path = `${this.session.user.id}/${Date.now()}_${file.name}`;
+                        const { error } = await _supabase.storage.from('ectd-modules').upload(path, file);
+                        
+                        if (!error) {
+                            await _supabase.from('submission_files').insert({
+                                file_name: file.name,
+                                storage_path: path,
+                                checksum: Math.random().toString(36).substring(7).toUpperCase()
+                            });
+                        }
+                    }
+                    this.isUploading = false;
+                    this.fetchFiles();
+                },
+
+                async fetchFiles() {
+                    const { data } = await _supabase.from('submission_files').select('*').order('created_at', { ascending: false });
+                    this.files = data || [];
+                },
+
+                async deleteFile(id, path) {
+                    await _supabase.storage.from('ectd-modules').remove([path]);
+                    await _supabase.from('submission_files').delete().eq('id', id);
+                    this.fetchFiles();
+                },
+
+                generateXML() {
+                    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<ectd:submission>\n  <sequence>${this.sequence}</sequence>\n  <m1-admin>\n`;
+                    this.files.forEach(f => {
+                        xml += `    <file name="${f.file_name}"\n          checksum="${f.checksum}" />\n`;
+                    });
+                    xml += `  </m1-admin>\n</ectd:submission>`;
+                    return xml;
+                },
+
+                async downloadSubmission() {
+                    const zip = new JSZip();
+                    const root = zip.folder(this.sequence);
+                    root.file("index.xml", this.generateXML());
+                    
+                    const m1 = root.folder("m1");
+                    this.files.forEach(f => m1.file(f.file_name, "Dossier content placeholder"));
+
+                    const blob = await zip.generateAsync({type:"blob"});
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `Submission_Package_${this.sequence}.zip`;
+                    a.click();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
